@@ -418,7 +418,7 @@ function render(){
   const pend=S.me.isOwner?Object.keys(S.pedidos||{}).filter(id=>!(S.cfg.porId||{})[id]):[];
   $("adminbtn").innerHTML = S.me.isOwner ? `<button class="btn ${pend.length?"orange":"ghost"} sm" id="b-adm">Acessos e destinatários${pend.length?` · ${pend.length} pedido(s) de acesso`:""}</button>` : "";
   const ba=$("b-adm"); if(ba) ba.onclick=openAdmin;
-  $("linksbtn").innerHTML = `<a class="btn sm orange" href="${esc(OD.pastaUrl)}" target="_blank" rel="noopener" title="Abrir a pasta 09-Report Diario - Planejamento (PDFs e Base Excel) em outra aba">Base RDO</a>`;
+  $("linksbtn").innerHTML = `<a class="btn sm orange" href="${esc(OD.pastaUrl)}" target="_blank" rel="noopener" title="Abrir a pasta 04. RDO WTG no SharePoint (PDFs e Base Excel) em outra aba">Base RDO</a>`;
   $("hsub").textContent = S.cx ? `${S.cx} · ${br(S.data)} · ${S.mom} do dia` : "Supervisão WTG – Qualidade";
 
   const v=$("view");
@@ -765,7 +765,7 @@ async function copyText(t, ok, selEl){
 const OD = {
   drive:"b!cwjq9qPdZ0yiV9Lg6l_a4kYA7LKF1yVLopPteJzifkJZeSCcGKeETZRqi9y877ik",
   pasta:"016EWXIUYLV5WL46NQI5FZCQ646N33Q32G",
-  pastaUrl:"https://ibhi-my.sharepoint.com/personal/paulo_angelo_essentiaenergia_com_br/Documents/1%20-%20Opera%C3%A7%C3%B5es%20E%C3%B3licas%20-%20Asa%20Branca/09-Report%20Diario%20-%20Planejamento",
+  pastaUrl:"https://ibhi.sharepoint.com/sites/engenharia/Documentos%20Compartilhados/04.%20RDO%20WTG",
   excelNome:"Base RDO - Atividades.xlsx"
 };
 const M365 = "Microsoft 365";
