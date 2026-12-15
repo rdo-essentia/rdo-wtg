@@ -290,6 +290,9 @@
 
   /* ---------- Salvar PDF na pasta conectada ---------- */
   function gravar(dh,nome,blob){ return dh.getFileHandle(nome,{create:true}).then(function(fh){ return fh.createWritable(); }).then(function(w){ return w.write(blob).then(function(){ return w.close(); }); }); }
+  // Pasta do RDO no SharePoint (a mesma sincronizada no PC): o botão abre a subpasta do mês.
+  var PASTA_WEB="https://ibhi.sharepoint.com/sites/engenharia/Documentos%20Compartilhados/04.%20RDO%20WTG";
+  window.__RDO_PASTA_WEB=function(sub){ return PASTA_WEB+(sub?"/"+String(sub).split("/").map(encodeURIComponent).join("/"):""); };
   window.__RDO_SALVAR=function(nome, blob, L, data){
     if(!dir) return Promise.resolve({erro: podePasta ? "nenhuma pasta conectada — clique em \"Conectar pasta do RDO\", no canto da tela" : "este navegador não grava em pastas"});
     var m=/^(\d{4})-(\d{2})/.exec(String(data||"")); if(!m) return Promise.resolve({erro:"data do relatório inválida"});
@@ -299,7 +302,7 @@
       .then(function(d){ return gravar(d,nome,blob); })
       .then(function(){ return montarBaseExcel().then(function(x){ return gravar(dir,EXCEL,x.blob); })
         .then(function(){ return {ok:true,pdf:true,pasta:dir.name,subpasta:ano+"/"+sub}; },
-              function(e){ console.error(e); return {ok:false,pdf:true,erro:(e&&e.name==="NoModificationAllowedError")?"a planilha está aberta no Excel; feche e salve de novo":"não gravou a planilha ("+((e&&(e.message||e.code))||"erro")+")"}; }); })
+              function(e){ console.error(e); return {ok:false,pdf:true,subpasta:ano+"/"+sub,erro:(e&&e.name==="NoModificationAllowedError")?"a planilha está aberta no Excel; feche e salve de novo":"não gravou a planilha ("+((e&&(e.message||e.code))||"erro")+")"}; }); })
       .catch(function(e){ console.error(e); return {erro:(e&&e.message)||"não consegui gravar na pasta"}; });
   };
 })();
@@ -732,7 +735,7 @@ function renderRel(v){
   v.innerHTML = `
   <div class="actions" style="margin:12px 0">
     <button class="btn ghost" id="b-back">‹ Voltar ao lançamento</button>
-    <button class="btn orange" id="b-pdf">Salvar PDF</button>
+    <button class="btn orange" id="b-pdf">${rotuloPdf()}</button>
     <button class="btn" id="b-mail">Copiar texto do e-mail</button>
   </div>
   ${reportHtml()}
@@ -823,8 +826,14 @@ function msgMcp(e){
   if(c==="tool_error") return "o OneDrive recusou o arquivo"+(e.message?": "+String(e.message).slice(0,140):"");
   return "falha no envio ("+(c||"erro")+")";
 }
+function rotuloPdf(){ return window.__RDO_PASTA_WEB ? "Salvar e abrir Pasta PDF" : "Salvar PDF"; }
 async function makePdf(){
   const b=$("b-pdf"); b.disabled=true; b.textContent="Gerando PDF…";
+  // Versão site: abre já a aba (ainda no clique, para o navegador não bloquear) e,
+  // depois de salvar, leva essa aba à pasta do mês no SharePoint sincronizado.
+  let aba=null; if(window.__RDO_PASTA_WEB){ try{ aba=window.open("about:blank","_blank"); if(aba) aba.document.title="Abrindo a pasta do RDO…"; }catch(e){ aba=null; } }
+  let navegou=false; const fecharAba=()=>{ try{ if(aba && !aba.closed) aba.close(); }catch(e){} };
+  const abrirPasta=sub=>{ if(aba && window.__RDO_PASTA_WEB){ try{ aba.location.href=window.__RDO_PASTA_WEB(sub||""); navegou=true; }catch(e){} } };
   try{
     if(!window.html2canvas || !window.jspdf) throw {code:"lib"};
     const el=$("rep");
@@ -854,8 +863,9 @@ async function makePdf(){
       b.textContent="Salvando na pasta…";
       const L=await linhasBase();
       const r=await window.__RDO_SALVAR(name, blob, L, S.data);
-      if(r && r.ok){ toast(`PDF salvo em ${r.pasta||"09-Report Diario - Planejamento"}${r.subpasta?" / "+r.subpasta:""} e Base Excel atualizada (${L.atv.length} atividades, ${L.dias} relatórios).`); return; }
-      if(r && r.pdf){ toast("PDF salvo na pasta, mas a Base Excel não foi atualizada: "+(r.erro||"erro")+".", true); return; }
+      if(r && r.ok){ abrirPasta(r.subpasta);
+        toast(`PDF salvo em ${r.pasta||"09-Report Diario - Planejamento"}${r.subpasta?" / "+r.subpasta:""} e Base Excel atualizada (${L.atv.length} atividades, ${L.dias} relatórios).`); return; }
+      if(r && r.pdf){ abrirPasta(r.subpasta); toast("PDF salvo na pasta, mas a Base Excel não foi atualizada: "+(r.erro||"erro")+".", true); return; }
       toast("Não salvei na pasta ("+((r&&r.erro)||"erro")+"). Vou baixar o PDF no computador.", true);
     }
     const mcp = (S.me.isOwner && S.db) ? await mcpNs() : null;
@@ -881,7 +891,7 @@ async function makePdf(){
     else if(c==="lib") toast("Não foi possível carregar o gerador de PDF. Recarregue a página.", true);
     else if(c==="unavailable"||c==="not_granted") toast("Este modo de visualização não permite baixar arquivos. Abra o RDO no claude.ai.", true);
     else toast("Não foi possível gerar o PDF ("+(c||"erro")+").", true);
-  } finally { b.disabled=false; b.textContent="Salvar PDF"; }
+  } finally { if(!navegou) fecharAba(); b.disabled=false; b.textContent=rotuloPdf(); }
 }
 
 /* ---------- administração ---------- */
