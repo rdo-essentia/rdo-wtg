@@ -849,7 +849,7 @@ function renderRel(v){
     <div class="card"><h4>Gerentes <span class="hint" style="font-weight:400">· recebem os RDOs de todos os complexos</span></h4><textarea class="mails" id="m-ger" rows="4" spellcheck="false" placeholder="E-mails separados por ponto e vírgula (;) ou um por linha">${esc(listaGerentes().join("; "))}</textarea></div>
   </div>
   <div class="actions" style="margin-top:8px"><button class="btn sm dark" id="b-svl">Salvar listas</button><span class="hint">Qualquer pessoa pode incluir ou excluir e-mails. As listas ficam na pasta compartilhada e valem para todos.</span></div>
-  <div class="card" style="margin-top:12px"><h4>Sua assinatura <span class="hint" style="font-weight:400">· padrão Essentia, vai no fim do e-mail; fica salva só neste computador</span></h4>
+  <div class="card" style="margin-top:12px"><h4>Sua assinatura <span class="hint" style="font-weight:400">· padrão Essentia, vai no fim do e-mail; salva sozinha, só neste computador</span></h4>
     <div class="asswrap"><div class="assgrid">
       <label>Nome<input id="as-nome" value="${esc(lerAssinatura().nome)}" placeholder="Paulo Ângelo"></label>
       <label>Cargo – Complexo<input id="as-cargo" value="${esc(lerAssinatura().cargo)}" placeholder="Supervisor de WTG - Asa Branca"></label>
@@ -867,7 +867,7 @@ function renderRel(v){
     ["m-eq","m-ger"].forEach(id=>{ $(id).oninput=()=>{ S.destDirty=true; }; });
     const lerCampos=()=>({nome:$("as-nome").value.trim(),cargo:$("as-cargo").value.trim(),cel:$("as-cel").value.trim(),email:$("as-email").value.trim()});
     const previa=()=>{ $("as-pre").innerHTML=assinaturaHtml(lerCampos(), $("brandlogo")?$("brandlogo").src:""); };
-    ["as-nome","as-cargo","as-cel","as-email"].forEach(id=>{ $(id).oninput=previa; }); previa();
+    ["as-nome","as-cargo","as-cel","as-email"].forEach(id=>{ $(id).oninput=()=>{ previa(); gravarAssinatura(lerCampos()); }; }); previa();
     $("b-ass").onclick=()=>{ const a=lerCampos(); if(a.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email)){ toast("Confira o e-mail da assinatura.", true); return; } const ok=gravarAssinatura(a); toast(ok?"Assinatura salva neste computador.":"Não foi possível salvar a assinatura neste navegador.", !ok); };
     $("b-svl").onclick=async()=>{
       const eq=parseMails($("m-eq").value), ger=parseMails($("m-ger").value);
