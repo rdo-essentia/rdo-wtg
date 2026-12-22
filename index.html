@@ -750,30 +750,12 @@ async function abrirEnvio(info, pdfBlob){
   const titulo=`${R.title} – ${S.cx} – ${br(S.data)}`;
   const assunto=`RDO WTG – ${titulo}`;
   const corpo=`Prezados,\n\nSegue o RDO – ${titulo}.`;
-  const pasta = info.subpasta && window.__RDO_PASTA_WEB ? window.__RDO_PASTA_WEB(info.subpasta) : "";
   const nomeEml=info.nome.replace(/\.pdf$/i,"")+".eml";
   let eml=null;
   const baixarEml=async()=>{ try{ if(!eml) eml=await montarEml(para, ger, assunto, corpo, info.nome, pdfBlob); await S.dl.save({filename:nomeEml,data:eml}); return true; }catch(e){ console.error(e); toast("Não foi possível montar o e-mail ("+(e&&e.message||"erro")+").", true); return false; } };
   if(!para.length && !ger.length){ toast("As listas de destinatários estão vazias. Preencha abaixo do relatório e clique em Salvar listas.", true); return; }
   const ok=await baixarEml();
-  const dlg=$("dlg");
-  dlg.innerHTML=`<div class="mhead"><h3>Enviar RDO ${esc(S.cx)} · ${S.mom}</h3><button type="button" id="x" aria-label="Fechar">×</button></div>
-  <div style="padding:14px 16px;display:grid;gap:10px;max-width:640px">
-    <div class="notice ${info.subpasta?"ok":"warn"}" style="margin:0">${info.subpasta?`PDF salvo em <b>04. RDO WTG / ${esc(info.subpasta)}</b>.`:`A pasta do RDO não está conectada: o PDF foi <b>baixado</b> no computador.`}</div>
-    <div style="font-size:14px;line-height:1.5">${ok?`<b>O e-mail com o PDF anexado foi baixado</b> (${esc(nomeEml)}).<br>Abra esse arquivo na barra de downloads do navegador: o Outlook mostra o e-mail pronto. Confira e clique em <b>Enviar</b>.`:`O e-mail não foi baixado. Tente de novo.`}</div>
-    <div class="hint" style="font-size:13px;line-height:1.5"><b>Para</b> (equipe ${esc(S.cx)}): ${para.length?esc(para.join("; ")):"<i>lista vazia</i>"}<br><b>Cc</b> (gerentes): ${ger.length?esc(ger.join("; ")):"<i>lista vazia</i>"}</div>
-    <div class="actions">
-      <button class="btn orange" id="e-again">Baixar o e-mail de novo</button>
-      ${pasta?`<a class="btn" href="${esc(pasta)}" target="_blank" rel="noopener">Abrir pasta do PDF</a>`:""}
-      <button class="btn ghost sm" id="e-para">Copiar Para</button><button class="btn ghost sm" id="e-cc">Copiar Cc</button>
-    </div>
-    <div class="hint" style="font-size:12.5px;line-height:1.5">Dica: na primeira vez, clique nos “…” do arquivo baixado e escolha <b>Sempre abrir arquivos deste tipo</b>. Nas próximas, o Outlook abre sozinho.</div>
-  </div>`;
-  $("x").onclick=()=>dlg.close();
-  $("e-again").onclick=()=>baixarEml();
-  $("e-para").onclick=()=>copyText(para.join("; "),"E-mails da equipe copiados.");
-  $("e-cc").onclick=()=>copyText(ger.join("; "),"E-mails dos gerentes copiados.");
-  dlg.showModal();
+  if(ok) toast(`E-mail com o PDF anexado aberto para ${para.length+ger.length} destinatário(s). Se o Outlook não abrir sozinho, clique no arquivo baixado.`);
 }
 function mailText(){
   const R=reportData(), {c}=R;
@@ -949,7 +931,7 @@ async function makePdf(modo){
       b.textContent="Salvando na pasta…";
       const L=await linhasBase();
       const r=await window.__RDO_SALVAR(name, blob, L, S.data);
-      if(r && r.ok && email){ toast("PDF salvo e Base Excel atualizada."); abrirEnvio({nome:name, subpasta:r.subpasta}, blob); return; }
+      if(r && r.ok && email){ abrirEnvio({nome:name, subpasta:r.subpasta}, blob); return; }
       if(r && r.pdf && email){ toast("PDF salvo, mas a Base Excel não foi atualizada: "+(r.erro||"erro")+".", true); abrirEnvio({nome:name, subpasta:r.subpasta}, blob); return; }
       if(r && r.ok){ abrirPasta(r.subpasta);
         toast(`PDF salvo em ${r.pasta||"09-Report Diario - Planejamento"}${r.subpasta?" / "+r.subpasta:""} e Base Excel atualizada (${L.atv.length} atividades, ${L.dias} relatórios).`); return; }
