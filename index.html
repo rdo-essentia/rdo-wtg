@@ -316,9 +316,9 @@ const LISTS = {"wtg": {"Asa Branca": ["ASB04-01", "ASB04-02", "ASB04-03", "ASB04
 const CX = {"Asa Branca":{s:"AB",total:100},"Chapada do Piauí":{s:"CP",total:247},"Ventos de São Vitor":{s:"SV",total:75}};
 const CXN = Object.keys(CX);
 const AREAS = ["WIND","BOP","ADM","EHS"];
-const TIPOS = ["Corretiva","Preventiva","Preditiva","Blade","MCE","Up Tower","Inspeção","Treinamento","Inventário","Administrativo","Outro"];
+const TIPOS = ["Corretiva","Preventiva","Preditiva","Blade","MCE","Upgrade / Retrofit","Up Tower","Inspeção","Treinamento","Inventário","Administrativo","Outro"];
 const CLS = ["Programada","Não Programada","Em planejamento","Em andamento","Concluída","Pendente","Reprogramada","Parada","Cancelada","Outro"];
-const CTR = [["blade","Blade"],["prev","Preventiva"],["corr","Corretiva"],["mce","MCE"],["up","Up Tower"],["dt","DT"],["lim","Limitadas"]];
+const CTR = [["blade","Blade"],["prev","Preventiva"],["corr","Pequena Corretiva"],["mce","MCE / GC"],["up","Up Tower"],["dt","DT"],["lim","Limitadas"]];
 const CLOSED = ["Concluída","Cancelada"];
 const W_LOCAL = ["WTG","Sub Unitária","Sub Principal","Torre","Nacele","Hub","Escritório e Sala"];
 const W_EQUIP = {
@@ -330,7 +330,7 @@ const W_EQUIP = {
 };
 W_EQUIP["WTG"] = [];
 for (const k in W_EQUIP) W_EQUIP[k].unshift("Geral");
-const W_TIPOS = ["Preditiva","Preventiva","Corretiva","Inspeção","MCE","Up Tower","Treinamento","Inventário","Administrativo","Outro"];
+const W_TIPOS = ["Preditiva","Preventiva","Corretiva","Inspeção","MCE","Upgrade / Retrofit","Up Tower","Treinamento","Inventário","Administrativo","Outro"];
 const W_CLS = ["Em Planejamento","Programada","Não Programada","Em Andamento","Concluída","Reprogramada","Cancelada","Outro"];
 const W_STATUS = ["Online","Available","Stopped","Tripped","Nodata","Impacted","Não Aplicável"];
 const ST_COLOR = {"Online":["#1E9E3A","#FFFFFF"],"Available":["#1F5FA8","#FFFFFF"],"Stopped":["#C27A12","#FFFFFF"],"Tripped":["#8E1B1B","#FFFFFF"],"Nodata":["#6E7173","#FFFFFF"],"Impacted":["#9AA03A","#FFFFFF"],"Não Aplicável":["#E3E7E8","#3B3B3B"]};
