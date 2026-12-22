@@ -723,46 +723,56 @@ function listaEquipe(){
   const base=velhas.length?velhas:(S.cfg.pessoas||[]).filter(p=>p.recebe&&p.email&&p.cx===S.cx).map(p=>p.email.trim());
   return [...new Set(base)].filter(x=>!ger.has(x.toLowerCase()));
 }
-function mailCurto(link){
-  const R=reportData(), {c}=R;
-  let t=`Prezados,\n\nSegue o RDO – ${R.title} – ${S.cx} – ${br(S.data)}.\n\nOperação normal: ${c.op} de ${c.total} WTGs\n`;
-  const ks=CTR.filter(([id])=>c[id]>0).map(([id,l])=>`${l}: ${c[id]}`); if(ks.length) t+=ks.join(" · ")+"\n";
-  t+=`Máquinas paradas: ${R.par.length}${R.par.length?" ("+R.par.map(a=>a.ativo).join(", ")+")":""}\nAtividades lançadas: ${R.atv.length}\n\n`;
-  t+= link ? `PDF do relatório: ${link}\n\n` : "O relatório completo segue em PDF, em anexo.\n\n";
-  return t+"Atenciosamente,";
+function b64utf8(t){ return btoa(unescape(encodeURIComponent(t))); }
+function encWord(t){ return /^[\x20-\x7e]*$/.test(t) ? t : "=?UTF-8?B?"+b64utf8(t)+"?="; }
+function blobB64(blob){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]||""); r.onerror=()=>rej(r.error); r.readAsDataURL(blob); }); }
+function quebra76(b){ return b.replace(/.{1,76}/g,"$&\r\n"); }
+/* Rascunho .eml: o Outlook (clássico) abre como e-mail novo, pronto para enviar, com o PDF anexado. */
+async function montarEml(para, cc, assunto, corpo, nomePdf, pdfBlob){
+  const bd="----=_RDO_"+Date.now().toString(36);
+  const h=["X-Unsent: 1", "To: "+para.join(", ")];
+  if(cc.length) h.push("Cc: "+cc.join(", "));
+  h.push("Subject: "+encWord(assunto), "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${bd}"`);
+  const pdf64=await blobB64(pdfBlob);
+  const nomeEnc=encWord(nomePdf);
+  const partes=[
+    h.join("\r\n"), "",
+    "--"+bd, 'Content-Type: text/plain; charset="utf-8"', "Content-Transfer-Encoding: base64", "", quebra76(b64utf8(corpo.replace(/\n/g,"\r\n"))),
+    "--"+bd, `Content-Type: application/pdf; name="${nomeEnc}"`, `Content-Disposition: attachment; filename="${nomeEnc}"`, "Content-Transfer-Encoding: base64", "", quebra76(pdf64),
+    "--"+bd+"--", ""
+  ];
+  return new Blob([partes.join("\r\n")],{type:"message/rfc822"});
 }
-function abrirEnvio(info){
+async function abrirEnvio(info, pdfBlob){
   const ger=listaGerentes(), gset=new Set(ger.map(x=>x.toLowerCase()));
   const para=listaEquipe().filter(x=>!gset.has(x.toLowerCase()));
   const R=reportData();
-  const assunto=`RDO WTG – ${R.title} – ${S.cx} – ${br(S.data)}`;
-  const link = info.subpasta && window.__RDO_PASTA_WEB ? window.__RDO_PASTA_WEB(info.subpasta)+"/"+encodeURIComponent(info.nome) : "";
+  const titulo=`${R.title} – ${S.cx} – ${br(S.data)}`;
+  const assunto=`RDO WTG – ${titulo}`;
+  const corpo=`Prezados,\n\nSegue o RDO – ${titulo}.`;
   const pasta = info.subpasta && window.__RDO_PASTA_WEB ? window.__RDO_PASTA_WEB(info.subpasta) : "";
-  let corpo=mailCurto(link);
-  const enc=encodeURIComponent;
-  const montar=c=>`mailto:${para.map(enc).join(";")}?${ger.length?"cc="+ger.map(enc).join(";")+"&":""}subject=${enc(assunto)}&body=${enc(c)}`;
-  let href=montar(corpo), curto=false;
-  if(href.length>1900){ href=montar(link?`Prezados,\n\nSegue o RDO – ${R.title} – ${S.cx} – ${br(S.data)}.\nPDF: ${link}\n\nAtenciosamente,`:`Prezados,\n\nSegue o RDO – ${R.title} – ${S.cx} – ${br(S.data)}, em anexo.\n\nAtenciosamente,`); curto=true; }
-  const longo=href.length>1900;
+  const nomeEml=info.nome.replace(/\.pdf$/i,"")+".eml";
+  let eml=null;
+  const baixarEml=async()=>{ try{ if(!eml) eml=await montarEml(para, ger, assunto, corpo, info.nome, pdfBlob); await S.dl.save({filename:nomeEml,data:eml}); return true; }catch(e){ console.error(e); toast("Não foi possível montar o e-mail ("+(e&&e.message||"erro")+").", true); return false; } };
+  if(!para.length && !ger.length){ toast("As listas de destinatários estão vazias. Preencha abaixo do relatório e clique em Salvar listas.", true); return; }
+  const ok=await baixarEml();
   const dlg=$("dlg");
   dlg.innerHTML=`<div class="mhead"><h3>Enviar RDO ${esc(S.cx)} · ${S.mom}</h3><button type="button" id="x" aria-label="Fechar">×</button></div>
   <div style="padding:14px 16px;display:grid;gap:10px;max-width:640px">
     <div class="notice ${info.subpasta?"ok":"warn"}" style="margin:0">${info.subpasta?`PDF salvo em <b>04. RDO WTG / ${esc(info.subpasta)}</b>.`:`A pasta do RDO não está conectada: o PDF foi <b>baixado</b> no computador.`}</div>
+    <div style="font-size:14px;line-height:1.5">${ok?`<b>O e-mail com o PDF anexado foi baixado</b> (${esc(nomeEml)}).<br>Abra esse arquivo na barra de downloads do navegador: o Outlook mostra o e-mail pronto. Confira e clique em <b>Enviar</b>.`:`O e-mail não foi baixado. Tente de novo.`}</div>
     <div class="hint" style="font-size:13px;line-height:1.5"><b>Para</b> (equipe ${esc(S.cx)}): ${para.length?esc(para.join("; ")):"<i>lista vazia</i>"}<br><b>Cc</b> (gerentes): ${ger.length?esc(ger.join("; ")):"<i>lista vazia</i>"}</div>
-    ${longo?`<div class="notice warn" style="margin:0">A lista é longa demais para abrir o e-mail direto. Use os botões de copiar e cole no Outlook.</div>`:""}
     <div class="actions">
-      ${longo?"":`<a class="btn orange" id="e-open" href="${esc(href)}">Abrir e-mail no Outlook</a>`}
+      <button class="btn orange" id="e-again">Baixar o e-mail de novo</button>
       ${pasta?`<a class="btn" href="${esc(pasta)}" target="_blank" rel="noopener">Abrir pasta do PDF</a>`:""}
-      <button class="btn ghost sm" id="e-para">Copiar Para</button><button class="btn ghost sm" id="e-cc">Copiar Cc</button><button class="btn ghost sm" id="e-txt">Copiar texto</button>
+      <button class="btn ghost sm" id="e-para">Copiar Para</button><button class="btn ghost sm" id="e-cc">Copiar Cc</button>
     </div>
-    <div class="hint" style="font-size:12.5px;line-height:1.5">O navegador não anexa arquivos sozinho. O e-mail já leva ${link?"o <b>link do PDF</b> no SharePoint":"o resumo do dia"}${curto&&!longo?" (texto resumido por causa do tamanho)":""}. Se quiser o PDF como anexo, abra a pasta e arraste o arquivo para o e-mail.</div>
+    <div class="hint" style="font-size:12.5px;line-height:1.5">Dica: na primeira vez, clique nos “…” do arquivo baixado e escolha <b>Sempre abrir arquivos deste tipo</b>. Nas próximas, o Outlook abre sozinho.</div>
   </div>`;
   $("x").onclick=()=>dlg.close();
+  $("e-again").onclick=()=>baixarEml();
   $("e-para").onclick=()=>copyText(para.join("; "),"E-mails da equipe copiados.");
   $("e-cc").onclick=()=>copyText(ger.join("; "),"E-mails dos gerentes copiados.");
-  $("e-txt").onclick=()=>copyText(corpo,"Texto do e-mail copiado.");
-  if($("e-open")) $("e-open").onclick=()=>setTimeout(()=>dlg.close(),400);
-  if(!para.length && !ger.length) toast("As listas de destinatários estão vazias. Preencha abaixo do relatório e clique em Salvar listas.", true);
   dlg.showModal();
 }
 function mailText(){
@@ -939,8 +949,8 @@ async function makePdf(modo){
       b.textContent="Salvando na pasta…";
       const L=await linhasBase();
       const r=await window.__RDO_SALVAR(name, blob, L, S.data);
-      if(r && r.ok && email){ toast("PDF salvo e Base Excel atualizada."); abrirEnvio({nome:name, subpasta:r.subpasta}); return; }
-      if(r && r.pdf && email){ toast("PDF salvo, mas a Base Excel não foi atualizada: "+(r.erro||"erro")+".", true); abrirEnvio({nome:name, subpasta:r.subpasta}); return; }
+      if(r && r.ok && email){ toast("PDF salvo e Base Excel atualizada."); abrirEnvio({nome:name, subpasta:r.subpasta}, blob); return; }
+      if(r && r.pdf && email){ toast("PDF salvo, mas a Base Excel não foi atualizada: "+(r.erro||"erro")+".", true); abrirEnvio({nome:name, subpasta:r.subpasta}, blob); return; }
       if(r && r.ok){ abrirPasta(r.subpasta);
         toast(`PDF salvo em ${r.pasta||"09-Report Diario - Planejamento"}${r.subpasta?" / "+r.subpasta:""} e Base Excel atualizada (${L.atv.length} atividades, ${L.dias} relatórios).`); return; }
       if(r && r.pdf){ abrirPasta(r.subpasta); toast("PDF salvo na pasta, mas a Base Excel não foi atualizada: "+(r.erro||"erro")+".", true); return; }
@@ -963,7 +973,7 @@ async function makePdf(modo){
     }
     if(!S.dl) throw {code:"unavailable"};
     await S.dl.save({filename:name,data:blob}); toast("PDF salvo.");
-    if(email) abrirEnvio({nome:name, subpasta:""});
+    if(email) abrirEnvio({nome:name, subpasta:""}, blob);
   }catch(e){
     const c=e&&e.code;
     if(c==="declined") toast("Download cancelado.");
