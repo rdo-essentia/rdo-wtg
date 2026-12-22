@@ -134,11 +134,6 @@
   .robs{margin-top:12px;font-size:12.5px;background:var(--gray-light);border-radius:12px;padding:10px 12px;border:1px solid var(--border)}
   .rfoot{margin-top:10px;font-size:10.5px;color:#8a8a8a;text-align:center}
 
-  .expwrap{position:relative;display:inline-block}
-  .expmenu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:330px;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 28px rgba(0,57,75,.18);padding:6px;display:grid;gap:2px}
-  .expmenu button{all:unset;cursor:pointer;display:grid;gap:2px;padding:9px 11px;border-radius:8px;font-size:13px;color:var(--txt)}
-  .expmenu button b{color:var(--teal-dark);font-size:13.5px} .expmenu button span{color:var(--muted);font-size:12px;line-height:1.35}
-  .expmenu button:hover,.expmenu button:focus-visible{background:var(--gray-light);outline:none}
   .sendbox{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
   .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 14px;min-width:0}
   .card h4{margin:0 0 8px;font-size:13px;color:var(--teal-dark)}
@@ -768,7 +763,7 @@ async function abrirEnvio(info, pdfBlob){
   const baixarEml=async()=>{ try{ if(!eml) eml=await montarEml(para, ger, assunto, corpo, info.nome, pdfBlob); await S.dl.save({filename:nomeEml,data:eml}); return true; }catch(e){ console.error(e); toast("Não foi possível montar o e-mail ("+(e&&e.message||"erro")+").", true); return false; } };
   if(!para.length && !ger.length){ toast("As listas de destinatários estão vazias. Preencha abaixo do relatório e clique em Salvar listas.", true); return; }
   const ok=await baixarEml();
-  if(ok) toast(`E-mail com o PDF anexado aberto para ${para.length+ger.length} destinatário(s). Se o Outlook não abrir sozinho, clique no arquivo baixado.`);
+  if(ok) toast(`${info.subpasta?"PDF salvo na pasta. E":"E"}-mail com o PDF anexado aberto para ${para.length+ger.length} destinatário(s). Se o Outlook não abrir sozinho, clique no arquivo baixado.`);
 }
 function mailText(){
   const R=reportData(), {c}=R;
@@ -798,11 +793,7 @@ function renderRel(v){
   <div class="actions" style="margin:12px 0">
     <button class="btn ghost" id="b-back">‹ Voltar ao lançamento</button>
     <button class="btn orange" id="b-pdf">${rotuloPdf()}</button>
-    ${SITE_MAIL?`<span class="expwrap"><button class="btn" id="b-env" aria-haspopup="true" aria-expanded="false">Exportar PDF ▾</button><div class="expmenu" id="expmenu" hidden>
-      <button type="button" data-exp="email"><b>E-mail no Outlook com o PDF anexado</b><span>Outlook clássico. Salva o PDF na pasta e abre o e-mail pronto.</span></button>
-      <button type="button" data-exp="mailto"><b>E-mail sem anexo</b><span>Outlook novo ou web. Abre o e-mail na hora; anexe o PDF da pasta.</span></button>
-      <button type="button" data-exp="baixar"><b>Só baixar o PDF</b><span>Baixa o arquivo no computador, sem salvar na pasta.</span></button>
-    </div></span>`:`<button class="btn" id="b-mail">Copiar texto do e-mail</button>`}
+    ${SITE_MAIL?"":`<button class="btn" id="b-mail">Copiar texto do e-mail</button>`}
   </div>
   ${reportHtml()}
   ${SITE_MAIL?`<div class="sendbox">
@@ -814,14 +805,9 @@ function renderRel(v){
     <div class="card"><h4>Como enviar</h4><div class="hint" style="font-size:12.5px;line-height:1.55">1. Clique em <b>Salvar PDF</b> e escolha a pasta (se o navegador perguntar).<br>2. Clique em <b>Copiar texto do e-mail</b> e cole no Outlook.<br>3. Copie os destinatários, anexe o PDF e envie.</div></div>
   </div>`}`;
   $("b-back").onclick=()=>{S.tab="lanc";render();};
-  $("b-pdf").onclick=()=>makePdf("pasta");
+  $("b-pdf").onclick=()=>makePdf(SITE_MAIL?"email":"pasta");
   fitChart();
   if(SITE_MAIL){
-    const bEnv=$("b-env"), menu=$("expmenu");
-    const fechar=()=>{ menu.hidden=true; bEnv.setAttribute("aria-expanded","false"); document.removeEventListener("click",fora,true); };
-    const fora=e=>{ if(!e.target.closest(".expwrap")) fechar(); };
-    bEnv.onclick=()=>{ if(menu.hidden){ menu.hidden=false; bEnv.setAttribute("aria-expanded","true"); document.addEventListener("click",fora,true); } else fechar(); };
-    menu.querySelectorAll("[data-exp]").forEach(op=>op.onclick=()=>{ fechar(); const m=op.dataset.exp; if(m==="mailto") abrirMailto(); makePdf(m); });
     ["m-eq","m-ger"].forEach(id=>{ $(id).oninput=()=>{ S.destDirty=true; }; });
     $("b-svl").onclick=async()=>{
       const eq=parseMails($("m-eq").value), ger=parseMails($("m-ger").value);
@@ -914,10 +900,10 @@ function msgMcp(e){
   if(c==="tool_error") return "o OneDrive recusou o arquivo"+(e.message?": "+String(e.message).slice(0,140):"");
   return "falha no envio ("+(c||"erro")+")";
 }
-function rotuloPdf(){ return window.__RDO_PASTA_WEB ? "Salvar e abrir Pasta PDF" : "Salvar PDF"; }
+function rotuloPdf(){ return window.__RDO_PASTA_WEB ? "Salvar e enviar PDF" : "Salvar PDF"; }
 async function makePdf(modo){
   const email = modo==="email", soMailto = modo==="mailto", soBaixar = modo==="baixar";
-  const b=(email||soMailto||soBaixar)?$("b-env"):$("b-pdf"); const rotulo=b.textContent; b.disabled=true; b.textContent="Gerando PDF…";
+  const b=$("b-pdf"); const rotulo=b.textContent; b.disabled=true; b.textContent="Gerando PDF…";
   // Versão site: abre já a aba (ainda no clique, para o navegador não bloquear) e,
   // depois de salvar, leva essa aba à pasta do mês no SharePoint sincronizado.
   let aba=null; if(window.__RDO_PASTA_WEB && !email && !soMailto && !soBaixar){ try{ aba=window.open("about:blank","_blank"); if(aba) aba.document.title="Abrindo a pasta do RDO…"; }catch(e){ aba=null; } }
