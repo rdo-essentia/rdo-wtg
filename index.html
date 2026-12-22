@@ -229,13 +229,66 @@
   function idb(){ return new Promise(function(res,rej){ var r=indexedDB.open("rdoWtgSite",1); r.onupgradeneeded=function(){ r.result.createObjectStore("h"); }; r.onsuccess=function(){ res(r.result); }; r.onerror=function(){ rej(r.error); }; }); }
   function guardarHandle(h){ return idb().then(function(db){ return new Promise(function(res){ var t=db.transaction("h","readwrite"); t.objectStore("h").put(h,"pasta"); t.oncomplete=res; t.onerror=res; }); }).catch(function(){}); }
   function lerHandle(){ return idb().then(function(db){ return new Promise(function(res){ var t=db.transaction("h","readonly"); var q=t.objectStore("h").get("pasta"); q.onsuccess=function(){ res(q.result||null); }; q.onerror=function(){ res(null); }; }); }).catch(function(){ return null; }); }
-  function merge(rem){
-    var mudou=false, rs=(rem&&rem.store)||{}, rm=(rem&&rem.meta)||{};
-    Object.keys(rs).forEach(function(k){ if(!(k in store) || (rm[k]||"")>(meta[k]||"")){ if(JSON.stringify(store[k])!==JSON.stringify(rs[k])){ store[k]=rs[k]; mudou=true; } meta[k]=rm[k]||meta[k]||""; } });
-    return mudou;
+  /* Relatórios (rdo/...): junta atividade por atividade, para duas pessoas poderem lançar
+     no mesmo RDO ao mesmo tempo. Cada atividade guarda quando mudou (_t), as exclusões
+     ficam marcadas (_del) e o resto do relatório (contadores, observações) vale pelo mais recente. */
+  function semUpd(d){ var c=clone(d)||{}; delete c.upd; return c; }
+  function juntarRdo(a, b, ta, tb){
+    a=a||{}; b=b||{};
+    var novo=(tb||"")>(ta||"")?b:a, velho=novo===a?b:a, r=clone(novo);
+    var t={}, del={}, por={};
+    [velho,novo].forEach(function(x){ var xt=x._t||{}, xd=x._del||{}, xp=x._por||{};
+      Object.keys(xt).forEach(function(id){ if(!t[id]||xt[id]>t[id]) t[id]=xt[id]; });
+      Object.keys(xd).forEach(function(id){ if(!del[id]||xd[id]>del[id]) del[id]=xd[id]; });
+      Object.keys(xp).forEach(function(id){ if(!por[id]) por[id]=xp[id]; }); });
+    var mapa={}, ordem=[];
+    function pega(x){ var xt=x._t||{}; (x.atv||[]).forEach(function(at){ if(!at||!at.id) return; var cur=mapa[at.id];
+      if(!cur){ mapa[at.id]={a:at,t:xt[at.id]||""}; ordem.push(at.id); } else if((xt[at.id]||"")>cur.t){ mapa[at.id]={a:at,t:xt[at.id]||""}; } }); }
+    pega(novo); pega(velho);
+    r.atv=ordem.filter(function(id){ return !(del[id] && del[id]>=(t[id]||"")); }).map(function(id){ return mapa[id].a; });
+    r._t=t; r._del=del; r._por=por;
+    // contadores e observações: vale quem mexeu por último neles
+    ["k","obs"].forEach(function(c){ var fa=(a._f||{})[c]||"", fb=(b._f||{})[c]||""; var w=fb>fa?b:(fa>fb?a:novo); r[c]=clone(w[c]); });
+    r._f={k:[(a._f||{}).k||"",(b._f||{}).k||""].sort().pop(), obs:[(a._f||{}).obs||"",(b._f||{}).obs||""].sort().pop()};
+    return r;
   }
-  function lerArquivo(){ if(!dir) return Promise.resolve(null);
-    return dir.getFileHandle(ARQ).then(function(fh){ return fh.getFile(); }).then(function(f){ return f.text(); }).then(function(t){ return JSON.parse(t); }).catch(function(){ return null; }); }
+  function juntarEm(dS, dM, rem){
+    var mudou=false, novos=[], rs=(rem&&rem.store)||{}, rm=(rem&&rem.meta)||{};
+    Object.keys(rs).forEach(function(k){
+      if(k.indexOf("rdo/")===0 && (k in dS) && rs[k] && dS[k]){
+        var antes=JSON.stringify(semUpd(dS[k])), ids={}; (dS[k].atv||[]).forEach(function(a){ ids[a.id]=1; });
+        var r=juntarRdo(dS[k], rs[k], dM[k], rm[k]);
+        if(JSON.stringify(semUpd(r))!==antes){ dS[k]=r; mudou=true;
+          (r.atv||[]).forEach(function(a){ if(!ids[a.id]) novos.push({k:k,id:a.id,por:(r._por||{})[a.id]||""}); }); }
+        if((rm[k]||"")>(dM[k]||"")) dM[k]=rm[k];
+      } else if(!(k in dS) || (rm[k]||"")>(dM[k]||"")){
+        if(JSON.stringify(dS[k])!==JSON.stringify(rs[k])){ dS[k]=rs[k]; mudou=true; }
+        dM[k]=rm[k]||dM[k]||"";
+      }
+    });
+    return {mudou:mudou, novos:novos};
+  }
+  var meuNome=""; try{ meuNome=localStorage.getItem("rdoWtg:nome")||""; }catch(e){}
+  function merge(rem){
+    var r=juntarEm(store, meta, rem);
+    var deOutros=r.novos.filter(function(n){ return n.por!==meuNome; });
+    if(deOutros.length){ var quem={}; deOutros.forEach(function(n){ quem[n.por||"outra pessoa"]=1; });
+      setTimeout(function(){ if(typeof window.toast==="function") window.toast(deOutros.length+(deOutros.length>1?" atividades novas":" atividade nova")+" de "+Object.keys(quem).join(", ")+"."); },300); }
+    return r.mudou;
+  }
+  function lerUm(h){ return h.getFile().then(function(f){ return f.text(); }).then(function(t){ return JSON.parse(t); }).catch(function(){ return null; }); }
+  // Lê o arquivo de dados e também as cópias de conflito do OneDrive ("RDO WTG - dados-<PC>.json").
+  async function lerArquivo(){ if(!dir) return null;
+    var base=null, extras=[];
+    try{ for await (var e of dir.values()){ if(e.kind!=="file") continue;
+      if(e.name===ARQ) base=await lerUm(e);
+      else if(/^RDO WTG - dados.*\.json$/i.test(e.name)) { var x=await lerUm(e); if(x) extras.push(x); } } }
+    catch(err){ try{ base=await lerUm(await dir.getFileHandle(ARQ)); }catch(e2){ base=null; } }
+    if(!extras.length) return base;
+    var tS=clone((base&&base.store)||{}), tM=clone((base&&base.meta)||{});
+    extras.forEach(function(x){ juntarEm(tS,tM,x); });
+    return {store:tS, meta:tM};
+  }
   function escreverArquivo(){ if(!dir) return Promise.resolve();
     gravando = gravando.then(function(){ return lerArquivo().then(function(rem){ if(rem && merge(rem)) { persistLocal(); setTimeout(notify,0); } return dir.getFileHandle(ARQ,{create:true}); })
       .then(function(fh){ return fh.createWritable(); }).then(function(w){ return w.write(JSON.stringify({salvoEm:new Date().toISOString(),store:store,meta:meta})).then(function(){ return w.close(); }); })
@@ -269,7 +322,7 @@
     i.click(); }
   lerHandle().then(function(h){ hSalvo=h; if(h && h.queryPermission){ h.queryPermission({mode:"readwrite"}).then(function(p){ if(p==="granted") conectar(h); else avisoPasta(); }); } else avisoPasta(); });
   document.addEventListener("visibilitychange",function(){ if(!document.hidden && dir) lerArquivo().then(function(rem){ if(rem && merge(rem)){ persistLocal(); notify(); } }); });
-  setInterval(function(){ if(!document.hidden && dir) lerArquivo().then(function(rem){ if(rem && merge(rem)){ persistLocal(); notify(); } }); }, 60000);
+  setInterval(function(){ if(!document.hidden && dir) lerArquivo().then(function(rem){ if(rem && merge(rem)){ persistLocal(); notify(); } }); }, 10000);
 
   /* ---------- db (mesma interface do claude.ai) ---------- */
   function snapDoc(p){ var d=store[p]; return {id:p.split("/").pop(), exists:d!==undefined, data:function(){return clone(d);}, metadata:{fromCache:false}}; }
@@ -281,13 +334,25 @@
   function q(col,f){ return { where:function(a,op,v){ return q(col,f.concat([[a,op,v]])); }, get:function(){ return Promise.resolve(run(col,f)); }, onSnapshot:function(n){ return sub({col:col,f:f,n:n}); } }; }
   function gravou(p){ meta[p]=new Date().toISOString(); persistLocal(); setTimeout(notify,0); escreverArquivo(); }
   function docRef(p){ return { get:function(){ return Promise.resolve(snapDoc(p)); },
-    set:function(d){ store[p]=clone(d); gravou(p); return Promise.resolve(); },
+    set:function(d){ var n=clone(d);
+      if(p.indexOf("rdo/")===0){ var prev=store[p]||{}, agora=new Date().toISOString(), pa={};
+        (prev.atv||[]).forEach(function(a){ if(a&&a.id) pa[a.id]=a; });
+        var t=clone(prev._t)||{}, del=clone(prev._del)||{}, por=clone(prev._por)||{}, ids={};
+        (n.atv||[]).forEach(function(a){ if(!a||!a.id) return; ids[a.id]=1;
+          if(!pa[a.id] || JSON.stringify(pa[a.id])!==JSON.stringify(a)) t[a.id]=agora;
+          if(!pa[a.id] && !por[a.id]) por[a.id]=meuNome||""; });
+        Object.keys(pa).forEach(function(id){ if(!ids[id]) del[id]=agora; });
+        var f=clone(prev._f)||{};
+        if(JSON.stringify(n.k||{})!==JSON.stringify(prev.k||{})) f.k=agora;
+        if((n.obs||"")!==(prev.obs||"")) f.obs=agora;
+        n._t=t; n._del=del; n._por=por; n._f=f; }
+      store[p]=n; gravou(p); return Promise.resolve(); },
     "delete":function(){ delete store[p]; gravou(p); return Promise.resolve(); },
     onSnapshot:function(n){ return sub({doc:p,n:n}); } }; }
   window.addEventListener("storage",function(e){ if(e.key===KEY){ try{ var j=JSON.parse(e.newValue||"{}"); store=j.store||{}; meta=j.meta||{}; }catch(x){} notify(); } });
   var db={doc:docRef, collection:function(c){ return q(c,[]); }};
   var nome=""; try{ nome=localStorage.getItem("rdoWtg:nome")||""; }catch(e){}
-  var user={ me:function(){ if(!nome){ nome=(prompt("Seu nome (aparece em 'Conectado como'):")||"").trim(); try{ localStorage.setItem("rdoWtg:nome",nome); }catch(e){} } return Promise.resolve({id:"site:"+(nome||"anon"),email:"",isOwner:true,name:nome}); },
+  var user={ me:function(){ if(!nome){ nome=(prompt("Seu nome (aparece em 'Conectado como'):")||"").trim(); meuNome=nome; try{ localStorage.setItem("rdoWtg:nome",nome); }catch(e){} } return Promise.resolve({id:"site:"+(nome||"anon"),email:"",isOwner:true,name:nome}); },
     can:function(){ return Promise.resolve(true); }, isOwner:function(){ return Promise.resolve(true); },
     profiles:function(ids){ var o={}; (ids||[]).forEach(function(i){ o[i]={name:""}; }); return Promise.resolve(o); } };
   var downloads={ save:function(o){ var b=o.data instanceof Blob?o.data:new Blob([o.data]); var u=URL.createObjectURL(b); var a=document.createElement("a"); a.href=u; a.download=o.filename||"arquivo"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },5000); return Promise.resolve(); } };
