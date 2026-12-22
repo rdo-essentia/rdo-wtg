@@ -748,7 +748,7 @@ function abrirMailto(){
   const para=listaEquipe().filter(x=>!gset.has(x.toLowerCase()));
   if(!para.length && !ger.length){ toast("As listas de destinatários estão vazias. Preencha abaixo do relatório e clique em Salvar listas.", true); return; }
   const R=reportData(), titulo=`${R.title} – ${S.cx} – ${br(S.data)}`, enc=encodeURIComponent;
-  const href=`mailto:${para.map(enc).join(";")}?${ger.length?"cc="+ger.map(enc).join(";")+"&":""}subject=${enc("RDO WTG – "+titulo)}&body=${enc(`Prezados,\n\nSegue o RDO – ${titulo}.`)}`;
+  const href=`mailto:${para.map(enc).join(";")}?${ger.length?"cc="+ger.map(enc).join(";")+"&":""}subject=${enc(titulo)}&body=${enc(`Prezados,\n\nSegue o RDO – ${titulo}.`)}`;
   const a=document.createElement("a"); a.href=href; document.body.appendChild(a); a.click(); a.remove();
 }
 async function abrirEnvio(info, pdfBlob){
@@ -756,7 +756,7 @@ async function abrirEnvio(info, pdfBlob){
   const para=listaEquipe().filter(x=>!gset.has(x.toLowerCase()));
   const R=reportData();
   const titulo=`${R.title} – ${S.cx} – ${br(S.data)}`;
-  const assunto=`RDO WTG – ${titulo}`;
+  const assunto=titulo;
   const corpo=`Prezados,\n\nSegue o RDO – ${titulo}.`;
   const nomeEml=info.nome.replace(/\.pdf$/i,"")+".eml";
   let eml=null;
