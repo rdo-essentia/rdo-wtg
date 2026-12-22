@@ -134,6 +134,11 @@
   .robs{margin-top:12px;font-size:12.5px;background:var(--gray-light);border-radius:12px;padding:10px 12px;border:1px solid var(--border)}
   .rfoot{margin-top:10px;font-size:10.5px;color:#8a8a8a;text-align:center}
 
+  .asswrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
+  .assgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+  .assgrid label{display:grid;gap:3px;font-size:12px;color:var(--muted)} .assgrid input{font:inherit;font-size:13.5px;color:var(--txt);padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:#fff}
+  .asspre{border:1px dashed var(--border);border-radius:10px;padding:10px 12px;background:#fff;min-height:120px} #as-pre img{mix-blend-mode:multiply}
+  @media (max-width:760px){ .asswrap,.assgrid{grid-template-columns:1fr} }
   .sendbox{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
   .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 14px;min-width:0}
   .card h4{margin:0 0 8px;font-size:13px;color:var(--teal-dark)}
@@ -727,20 +732,57 @@ function b64utf8(t){ return btoa(unescape(encodeURIComponent(t))); }
 function encWord(t){ return /^[\x20-\x7e]*$/.test(t) ? t : "=?UTF-8?B?"+b64utf8(t)+"?="; }
 function blobB64(blob){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]||""); r.onerror=()=>rej(r.error); r.readAsDataURL(blob); }); }
 function quebra76(b){ return b.replace(/.{1,76}/g,"$&\r\n"); }
+function escH(t){ return String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+/* Logo da assinatura: o do cabeçalho, com o fundo cinza-claro trocado por branco. */
+async function logoAssinatura(){
+  const src=$("brandlogo")&&$("brandlogo").src; if(!src) return "";
+  try{
+    const img=await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=src; });
+    const c=document.createElement("canvas"); c.width=img.naturalWidth; c.height=img.naturalHeight;
+    const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0);
+    const d=g.getImageData(0,0,c.width,c.height), px=d.data;
+    for(let k=0;k<px.length;k+=4){ if(px[k]>=236&&px[k+1]>=236&&px[k+2]>=236){ px[k]=px[k+1]=px[k+2]=255; } }
+    g.putImageData(d,0,0); return c.toDataURL("image/png").split(",")[1]||"";
+  }catch(e){ return ""; }
+}
+function assinaturaHtml(a, comLogo){
+  const st='margin:0;font-family:Calibri,Arial,sans-serif;font-size:11pt;font-weight:bold;color:#1F3864';
+  const L=[];
+  if(a.nome) L.push(`<p style="${st}">${escH(a.nome)}</p>`);
+  if(a.cargo) L.push(`<p style="${st}">${escH(a.cargo)}</p>`);
+  if(a.cel) L.push(`<p style="${st}">Cel: ${escH(a.cel)}</p>`);
+  if(a.email) L.push(`<p style="${st}"><a href="mailto:${escH(a.email)}" style="color:#1F3864;text-decoration:underline">${escH(a.email)}</a></p>`);
+  if(comLogo) L.push(`<p style="margin:4px 0 0"><img src="${comLogo}" width="150" height="70" alt="Essentia Energia" style="display:block;border:0"></p>`);
+  return L.join("");
+}
+function assinaturaTexto(a){ return [a.nome,a.cargo,a.cel?"Cel: "+a.cel:"",a.email].filter(Boolean).join("\n"); }
 /* Rascunho .eml: o Outlook (clássico) abre como e-mail novo, pronto para enviar, com o PDF anexado. */
-async function montarEml(para, cc, assunto, corpo, nomePdf, pdfBlob){
-  const bd="----=_RDO_"+Date.now().toString(36);
+async function montarEml(para, cc, assunto, frase, ass, nomePdf, pdfBlob){
+  const t=Date.now().toString(36), bM="----=_RDOm_"+t, bR="----=_RDOr_"+t, bA="----=_RDOa_"+t;
   const h=["X-Unsent: 1", "To: "+para.join(", ")];
   if(cc.length) h.push("Cc: "+cc.join(", "));
-  h.push("Subject: "+encWord(assunto), "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${bd}"`);
+  h.push("Subject: "+encWord(assunto), "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${bM}"`);
   const pdf64=await blobB64(pdfBlob);
+  const temAss=!!(ass.nome||ass.cargo||ass.cel||ass.email);
+  const logo64=temAss?await logoAssinatura():"";
+  const txt="Prezados,\n\n"+frase+(temAss?"\n\n"+assinaturaTexto(ass):"");
+  const html=`<html><head><meta charset="utf-8"></head><body><div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#000">`
+    +`<p style="margin:0">Prezados,</p><p style="margin:0">&nbsp;</p><p style="margin:0">${escH(frase)}</p>`
+    +(temAss?`<p style="margin:0">&nbsp;</p>${assinaturaHtml(ass, logo64?"cid:logo-essentia":"")}`:"")
+    +`</div></body></html>`;
   const nomeEnc=encWord(nomePdf);
   const partes=[
     h.join("\r\n"), "",
-    "--"+bd, 'Content-Type: text/plain; charset="utf-8"', "Content-Transfer-Encoding: base64", "", quebra76(b64utf8(corpo.replace(/\n/g,"\r\n"))),
-    "--"+bd, `Content-Type: application/pdf; name="${nomeEnc}"`, `Content-Disposition: attachment; filename="${nomeEnc}"`, "Content-Transfer-Encoding: base64", "", quebra76(pdf64),
-    "--"+bd+"--", ""
+    "--"+bM, `Content-Type: multipart/related; boundary="${bR}"`, "",
+    "--"+bR, `Content-Type: multipart/alternative; boundary="${bA}"`, "",
+    "--"+bA, 'Content-Type: text/plain; charset="utf-8"', "Content-Transfer-Encoding: base64", "", quebra76(b64utf8(txt.replace(/\n/g,"\r\n"))),
+    "--"+bA, 'Content-Type: text/html; charset="utf-8"', "Content-Transfer-Encoding: base64", "", quebra76(b64utf8(html)),
+    "--"+bA+"--", ""
   ];
+  if(logo64) partes.push("--"+bR, 'Content-Type: image/png; name="logo-essentia.png"', "Content-Transfer-Encoding: base64", "Content-ID: <logo-essentia>", 'Content-Disposition: inline; filename="logo-essentia.png"', "", quebra76(logo64));
+  partes.push("--"+bR+"--", "",
+    "--"+bM, `Content-Type: application/pdf; name="${nomeEnc}"`, `Content-Disposition: attachment; filename="${nomeEnc}"`, "Content-Transfer-Encoding: base64", "", quebra76(pdf64),
+    "--"+bM+"--", "");
   return new Blob([partes.join("\r\n")],{type:"message/rfc822"});
 }
 function abrirMailto(){
@@ -751,19 +793,22 @@ function abrirMailto(){
   const href=`mailto:${para.map(enc).join(";")}?${ger.length?"cc="+ger.map(enc).join(";")+"&":""}subject=${enc(titulo)}&body=${enc(`Prezados,\n\nSegue o RDO – ${titulo}.`)}`;
   const a=document.createElement("a"); a.href=href; document.body.appendChild(a); a.click(); a.remove();
 }
-/* Assinatura do e-mail: fica salva só neste navegador (cada pessoa tem a sua). */
-function lerAssinatura(){ try{ const v=localStorage.getItem("rdoWtg:assinatura"); if(v!==null) return v; }catch(e){} const n=(S.me&&S.me.name)||""; return "Atenciosamente,"+(n?"\n"+n:""); }
-function gravarAssinatura(t){ try{ localStorage.setItem("rdoWtg:assinatura",t); return true; }catch(e){ return false; } }
+/* Assinatura do e-mail (padrão Essentia): fica salva só neste navegador (cada pessoa tem a sua). */
+function lerAssinatura(){
+  try{ const v=localStorage.getItem("rdoWtg:assinatura2"); if(v) return {nome:"",cargo:"",cel:"",email:"",...JSON.parse(v)}; }catch(e){}
+  return {nome:(S.me&&S.me.name)||"",cargo:"",cel:"",email:""};
+}
+function gravarAssinatura(a){ try{ localStorage.setItem("rdoWtg:assinatura2",JSON.stringify(a)); return true; }catch(e){ return false; } }
 async function abrirEnvio(info, pdfBlob){
   const ger=listaGerentes(), gset=new Set(ger.map(x=>x.toLowerCase()));
   const para=listaEquipe().filter(x=>!gset.has(x.toLowerCase()));
   const R=reportData();
   const titulo=`${R.title} – ${S.cx} – ${br(S.data)}`;
   const assunto=titulo;
-  const ass=lerAssinatura(); const corpo=`Prezados,\n\nSegue o RDO – ${titulo}.`+(ass?`\n\n${ass}`:"");
+  const ass=lerAssinatura(); const frase=`Segue o RDO – ${titulo}.`;
   const nomeEml=info.nome.replace(/\.pdf$/i,"")+".eml";
   let eml=null;
-  const baixarEml=async()=>{ try{ if(!eml) eml=await montarEml(para, ger, assunto, corpo, info.nome, pdfBlob); await S.dl.save({filename:nomeEml,data:eml}); return true; }catch(e){ console.error(e); toast("Não foi possível montar o e-mail ("+(e&&e.message||"erro")+").", true); return false; } };
+  const baixarEml=async()=>{ try{ if(!eml) eml=await montarEml(para, ger, assunto, frase, ass, info.nome, pdfBlob); await S.dl.save({filename:nomeEml,data:eml}); return true; }catch(e){ console.error(e); toast("Não foi possível montar o e-mail ("+(e&&e.message||"erro")+").", true); return false; } };
   if(!para.length && !ger.length){ toast("As listas de destinatários estão vazias. Preencha abaixo do relatório e clique em Salvar listas.", true); return; }
   const ok=await baixarEml();
   if(ok) toast(`${info.subpasta?"PDF salvo na pasta. E":"E"}-mail com o PDF anexado aberto para ${para.length+ger.length} destinatário(s). Se o Outlook não abrir sozinho, clique no arquivo baixado.`);
@@ -804,7 +849,14 @@ function renderRel(v){
     <div class="card"><h4>Gerentes <span class="hint" style="font-weight:400">· recebem os RDOs de todos os complexos</span></h4><textarea class="mails" id="m-ger" rows="4" spellcheck="false" placeholder="E-mails separados por ponto e vírgula (;) ou um por linha">${esc(listaGerentes().join("; "))}</textarea></div>
   </div>
   <div class="actions" style="margin-top:8px"><button class="btn sm dark" id="b-svl">Salvar listas</button><span class="hint">Qualquer pessoa pode incluir ou excluir e-mails. As listas ficam na pasta compartilhada e valem para todos.</span></div>
-  <div class="card" style="margin-top:12px"><h4>Sua assinatura <span class="hint" style="font-weight:400">· vai no fim do e-mail; fica salva só neste computador</span></h4><textarea class="mails" id="m-ass" rows="4" spellcheck="false" placeholder="Atenciosamente,&#10;Nome&#10;Cargo · Essentia Energia&#10;Telefone">${esc(lerAssinatura())}</textarea><div class="actions" style="margin-top:8px"><button class="btn sm dark" id="b-ass">Salvar assinatura</button></div></div>`:`<div class="sendbox">
+  <div class="card" style="margin-top:12px"><h4>Sua assinatura <span class="hint" style="font-weight:400">· padrão Essentia, vai no fim do e-mail; fica salva só neste computador</span></h4>
+    <div class="asswrap"><div class="assgrid">
+      <label>Nome<input id="as-nome" value="${esc(lerAssinatura().nome)}" placeholder="Paulo Ângelo"></label>
+      <label>Cargo – Complexo<input id="as-cargo" value="${esc(lerAssinatura().cargo)}" placeholder="Supervisor de WTG - Asa Branca"></label>
+      <label>Celular<input id="as-cel" value="${esc(lerAssinatura().cel)}" placeholder="+55 (87) 9 0000-0000"></label>
+      <label>E-mail<input id="as-email" value="${esc(lerAssinatura().email)}" placeholder="nome.sobrenome@essentiaenergia.com.br"></label>
+    </div><div class="asspre"><div class="hint" style="margin-bottom:6px">Prévia</div><div id="as-pre"></div></div></div>
+    <div class="actions" style="margin-top:8px"><button class="btn sm dark" id="b-ass">Salvar assinatura</button></div></div>`:`<div class="sendbox">
     <div class="card"><h4>Destinatários (${esc(S.cx)} · ${S.mom})</h4><textarea class="mails" id="mails" rows="3" spellcheck="false" placeholder="Digite os e-mails separados por ponto e vírgula (;) ou um por linha">${esc(rc.join("; "))}</textarea><div class="actions" style="margin-top:8px"><button class="btn sm" id="b-cpm">Copiar e-mails</button>${S.me.isOwner?`<button class="btn sm dark" id="b-svm">Salvar lista</button>`:""}</div><div class="hint" style="margin-top:6px">${S.me.isOwner?`Edite à vontade. <b>Salvar lista</b> grava estes e-mails para ${esc(S.cx)} · ${S.mom}; sem salvar, a mudança vale só para copiar agora.`:`Você pode editar para copiar agora; a lista salva só o Paulo altera.`}</div></div>
     <div class="card"><h4>Como enviar</h4><div class="hint" style="font-size:12.5px;line-height:1.55">1. Clique em <b>Salvar PDF</b> e escolha a pasta (se o navegador perguntar).<br>2. Clique em <b>Copiar texto do e-mail</b> e cole no Outlook.<br>3. Copie os destinatários, anexe o PDF e envie.</div></div>
   </div>`}`;
@@ -813,7 +865,10 @@ function renderRel(v){
   fitChart();
   if(SITE_MAIL){
     ["m-eq","m-ger"].forEach(id=>{ $(id).oninput=()=>{ S.destDirty=true; }; });
-    $("b-ass").onclick=()=>{ const t=$("m-ass").value.replace(/\s+$/,""); const ok=gravarAssinatura(t); toast(ok?"Assinatura salva neste computador.":"Não foi possível salvar a assinatura neste navegador.", !ok); };
+    const lerCampos=()=>({nome:$("as-nome").value.trim(),cargo:$("as-cargo").value.trim(),cel:$("as-cel").value.trim(),email:$("as-email").value.trim()});
+    const previa=()=>{ $("as-pre").innerHTML=assinaturaHtml(lerCampos(), $("brandlogo")?$("brandlogo").src:""); };
+    ["as-nome","as-cargo","as-cel","as-email"].forEach(id=>{ $(id).oninput=previa; }); previa();
+    $("b-ass").onclick=()=>{ const a=lerCampos(); if(a.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email)){ toast("Confira o e-mail da assinatura.", true); return; } const ok=gravarAssinatura(a); toast(ok?"Assinatura salva neste computador.":"Não foi possível salvar a assinatura neste navegador.", !ok); };
     $("b-svl").onclick=async()=>{
       const eq=parseMails($("m-eq").value), ger=parseMails($("m-ger").value);
       const ruins=eq.concat(ger).filter(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
