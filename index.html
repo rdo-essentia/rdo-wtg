@@ -751,13 +751,16 @@ function abrirMailto(){
   const href=`mailto:${para.map(enc).join(";")}?${ger.length?"cc="+ger.map(enc).join(";")+"&":""}subject=${enc(titulo)}&body=${enc(`Prezados,\n\nSegue o RDO – ${titulo}.`)}`;
   const a=document.createElement("a"); a.href=href; document.body.appendChild(a); a.click(); a.remove();
 }
+/* Assinatura do e-mail: fica salva só neste navegador (cada pessoa tem a sua). */
+function lerAssinatura(){ try{ const v=localStorage.getItem("rdoWtg:assinatura"); if(v!==null) return v; }catch(e){} const n=(S.me&&S.me.name)||""; return "Atenciosamente,"+(n?"\n"+n:""); }
+function gravarAssinatura(t){ try{ localStorage.setItem("rdoWtg:assinatura",t); return true; }catch(e){ return false; } }
 async function abrirEnvio(info, pdfBlob){
   const ger=listaGerentes(), gset=new Set(ger.map(x=>x.toLowerCase()));
   const para=listaEquipe().filter(x=>!gset.has(x.toLowerCase()));
   const R=reportData();
   const titulo=`${R.title} – ${S.cx} – ${br(S.data)}`;
   const assunto=titulo;
-  const corpo=`Prezados,\n\nSegue o RDO – ${titulo}.`;
+  const ass=lerAssinatura(); const corpo=`Prezados,\n\nSegue o RDO – ${titulo}.`+(ass?`\n\n${ass}`:"");
   const nomeEml=info.nome.replace(/\.pdf$/i,"")+".eml";
   let eml=null;
   const baixarEml=async()=>{ try{ if(!eml) eml=await montarEml(para, ger, assunto, corpo, info.nome, pdfBlob); await S.dl.save({filename:nomeEml,data:eml}); return true; }catch(e){ console.error(e); toast("Não foi possível montar o e-mail ("+(e&&e.message||"erro")+").", true); return false; } };
@@ -800,7 +803,8 @@ function renderRel(v){
     <div class="card"><h4>Equipe ${esc(S.cx)} <span class="hint" style="font-weight:400">· recebe só o RDO de ${esc(S.cx)}</span></h4><textarea class="mails" id="m-eq" rows="4" spellcheck="false" placeholder="E-mails separados por ponto e vírgula (;) ou um por linha">${esc(listaEquipe().join("; "))}</textarea></div>
     <div class="card"><h4>Gerentes <span class="hint" style="font-weight:400">· recebem os RDOs de todos os complexos</span></h4><textarea class="mails" id="m-ger" rows="4" spellcheck="false" placeholder="E-mails separados por ponto e vírgula (;) ou um por linha">${esc(listaGerentes().join("; "))}</textarea></div>
   </div>
-  <div class="actions" style="margin-top:8px"><button class="btn sm dark" id="b-svl">Salvar listas</button><span class="hint">Qualquer pessoa pode incluir ou excluir e-mails. As listas ficam na pasta compartilhada e valem para todos.</span></div>`:`<div class="sendbox">
+  <div class="actions" style="margin-top:8px"><button class="btn sm dark" id="b-svl">Salvar listas</button><span class="hint">Qualquer pessoa pode incluir ou excluir e-mails. As listas ficam na pasta compartilhada e valem para todos.</span></div>
+  <div class="card" style="margin-top:12px"><h4>Sua assinatura <span class="hint" style="font-weight:400">· vai no fim do e-mail; fica salva só neste computador</span></h4><textarea class="mails" id="m-ass" rows="4" spellcheck="false" placeholder="Atenciosamente,&#10;Nome&#10;Cargo · Essentia Energia&#10;Telefone">${esc(lerAssinatura())}</textarea><div class="actions" style="margin-top:8px"><button class="btn sm dark" id="b-ass">Salvar assinatura</button></div></div>`:`<div class="sendbox">
     <div class="card"><h4>Destinatários (${esc(S.cx)} · ${S.mom})</h4><textarea class="mails" id="mails" rows="3" spellcheck="false" placeholder="Digite os e-mails separados por ponto e vírgula (;) ou um por linha">${esc(rc.join("; "))}</textarea><div class="actions" style="margin-top:8px"><button class="btn sm" id="b-cpm">Copiar e-mails</button>${S.me.isOwner?`<button class="btn sm dark" id="b-svm">Salvar lista</button>`:""}</div><div class="hint" style="margin-top:6px">${S.me.isOwner?`Edite à vontade. <b>Salvar lista</b> grava estes e-mails para ${esc(S.cx)} · ${S.mom}; sem salvar, a mudança vale só para copiar agora.`:`Você pode editar para copiar agora; a lista salva só o Paulo altera.`}</div></div>
     <div class="card"><h4>Como enviar</h4><div class="hint" style="font-size:12.5px;line-height:1.55">1. Clique em <b>Salvar PDF</b> e escolha a pasta (se o navegador perguntar).<br>2. Clique em <b>Copiar texto do e-mail</b> e cole no Outlook.<br>3. Copie os destinatários, anexe o PDF e envie.</div></div>
   </div>`}`;
@@ -809,6 +813,7 @@ function renderRel(v){
   fitChart();
   if(SITE_MAIL){
     ["m-eq","m-ger"].forEach(id=>{ $(id).oninput=()=>{ S.destDirty=true; }; });
+    $("b-ass").onclick=()=>{ const t=$("m-ass").value.replace(/\s+$/,""); const ok=gravarAssinatura(t); toast(ok?"Assinatura salva neste computador.":"Não foi possível salvar a assinatura neste navegador.", !ok); };
     $("b-svl").onclick=async()=>{
       const eq=parseMails($("m-eq").value), ger=parseMails($("m-ger").value);
       const ruins=eq.concat(ger).filter(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
