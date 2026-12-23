@@ -301,18 +301,54 @@
       .catch(function(e){ console.error("RDO WTG: não gravou o arquivo de dados na pasta", e); avisoPasta("erro"); }); });
     return gravando; }
   function conectar(h){ dir=h; return lerArquivo().then(function(rem){ var m=rem?merge(rem):false; persistLocal(); if(m) notify(); return escreverArquivo(); }).then(function(){ avisoPasta(); }); }
+  // A pasta certa é a "04. RDO WTG" (no PC aparece como "ESS-OPS-ENGENHARIA E PERFORMANCE - 04. RDO WTG").
+  function pastaOk(h){ return !!h && /04\.\s*RDO\s*WTG/i.test(h.name||""); }
+  function usarPasta(h){ hSalvo=h; return guardarHandle(h).then(function(){ return conectar(h); }); }
   function pedirPasta(){ if(!podePasta){ alert("Para salvar direto numa pasta, use o Microsoft Edge ou o Google Chrome no computador."); return; }
-    window.showDirectoryPicker({id:"rdo-wtg",mode:"readwrite"}).then(function(h){ return guardarHandle(h).then(function(){ return conectar(h); }); }).catch(function(e){ if(e&&e.name!=="AbortError") console.error(e); }); }
+    window.showDirectoryPicker({id:"rdo-wtg",mode:"readwrite"}).then(function(h){ if(pastaOk(h)) return usarPasta(h); avisoPastaErrada(h); }).catch(function(e){ if(e&&e.name!=="AbortError") console.error(e); }); }
+  function avisoPastaErrada(h){
+    var old=document.getElementById("rdo-pe"); if(old) old.remove();
+    var ov=document.createElement("div"); ov.id="rdo-pe";
+    ov.style.cssText="position:fixed;inset:0;z-index:60;background:rgba(0,57,75,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+    var bx=document.createElement("div"); bx.style.cssText="background:#fff;border-radius:16px;max-width:520px;width:100%;padding:20px 22px;box-shadow:0 18px 48px rgba(0,0,0,.25);font:14px/1.5 system-ui,sans-serif;color:#3B3B3B";
+    var h3=document.createElement("h3"); h3.textContent="Essa não é a pasta do RDO"; h3.style.cssText="margin:0 0 8px;color:#C23B22;font-size:17px";
+    var p1=document.createElement("p"); p1.style.margin="0 0 8px"; p1.textContent="Você escolheu a pasta \u201C"+h.name+"\u201D. Nela, os seus lançamentos ficam separados e a equipe não vê.";
+    var p2=document.createElement("p"); p2.style.margin="0 0 16px"; p2.textContent="Escolha a pasta ESS-OPS-ENGENHARIA E PERFORMANCE - 04. RDO WTG, dentro de OneDrive - Infraestrutura Brasil Holding IVS.A, sem entrar nas subpastas 2026 ou 2027.";
+    var row=document.createElement("div"); row.style.cssText="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap";
+    var b1=document.createElement("button"); b1.type="button"; b1.textContent="Usar mesmo assim"; b1.style.cssText="border:1px solid #D7E4E6;background:#fff;color:#6B7A7D;border-radius:10px;padding:8px 12px;font-weight:600;cursor:pointer";
+    var b2=document.createElement("button"); b2.type="button"; b2.textContent="Escolher outra pasta"; b2.style.cssText="border:0;background:#E0661C;color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer";
+    b1.onclick=function(){ ov.remove(); usarPasta(h); };
+    b2.onclick=function(){ ov.remove(); pedirPasta(); };
+    row.appendChild(b1); row.appendChild(b2); bx.appendChild(h3); bx.appendChild(p1); bx.appendChild(p2); bx.appendChild(row); ov.appendChild(bx); document.body.appendChild(ov); b2.focus();
+  }
+  // Faixa no topo: pasta desconectada, sem pasta, erro ao gravar ou pasta errada.
+  function faixaPasta(estado){
+    var f=document.getElementById("rdo-faixa"), msg=null, btn="", acao=null, cor="#C23B22";
+    if(podePasta){
+      if(dir && estado==="erro"){ msg="Não consegui gravar na pasta \u201C"+dir.name+"\u201D. Seus lançamentos estão só neste navegador."; btn="Reconectar"; acao=function(){ reconectar(dir); }; }
+      else if(dir && !pastaOk(dir)){ msg="A pasta conectada (\u201C"+dir.name+"\u201D) não é a 04. RDO WTG. A equipe não vê o que você lança aqui."; btn="Trocar pasta"; acao=pedirPasta; cor="#B5650A"; }
+      else if(!dir && hSalvo){ msg="Pasta do RDO desconectada. Seus lançamentos não estão indo para a equipe."; btn="Reconectar"; acao=function(){ reconectar(hSalvo); }; }
+      else if(!dir){ msg="Nenhuma pasta do RDO conectada. Seus lançamentos ficam só neste navegador."; btn="Conectar pasta do RDO"; acao=pedirPasta; }
+    }
+    if(!msg){ if(f) f.remove(); return; }
+    if(!f){ f=document.createElement("div"); f.id="rdo-faixa"; document.body.insertBefore(f, document.body.firstChild); }
+    f.style.cssText="position:sticky;top:env(safe-area-inset-top,0px);z-index:45;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:9px max(16px,env(safe-area-inset-right,0px)) 9px max(16px,env(safe-area-inset-left,0px));background:"+cor+";color:#fff;font:600 14px/1.35 system-ui,sans-serif;text-align:center";
+    f.textContent="";
+    var t=document.createElement("span"); t.textContent="\u26A0 "+msg;
+    var b=document.createElement("button"); b.type="button"; b.textContent=btn; b.onclick=acao;
+    b.style.cssText="border:0;border-radius:8px;padding:6px 12px;font-weight:800;cursor:pointer;background:#fff;color:"+cor;
+    f.appendChild(t); f.appendChild(b);
+  }
   function reconectar(h){ h.requestPermission({mode:"readwrite"}).then(function(p){ if(p==="granted") conectar(h); }).catch(function(){}); }
   var hSalvo=null;
   function avisoPasta(estado){
     var el=document.getElementById("rdo-pasta"); if(!el){ el=document.createElement("div"); el.id="rdo-pasta"; document.body.appendChild(el); }
     el.style.cssText="position:fixed;left:max(12px,env(safe-area-inset-left,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:40;display:flex;gap:8px;align-items:center;background:#fff;border:1px solid #D7E4E6;border-radius:12px;padding:8px 10px;box-shadow:0 4px 16px rgba(0,30,40,.12);font:12.5px/1.3 inherit;color:#00394B";
-    el.textContent="";
+    el.textContent=""; faixaPasta(estado);
     var t=document.createElement("span"), b=document.createElement("button");
     b.type="button"; b.style.cssText="border:0;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;color:#fff;background:#E0661C";
     if(!podePasta){ t.textContent="Pasta: indisponível neste navegador (o PDF será baixado)"; el.appendChild(t); return; }
-    if(dir){ t.textContent=(estado==="erro"?"⚠ Erro ao gravar em: ":"📁 Pasta: ")+dir.name; b.textContent="Trocar"; b.style.background="#00394B"; b.onclick=pedirPasta; }
+    if(dir){ t.textContent=(estado==="erro"?"⚠ Erro ao gravar em: ":(pastaOk(dir)?"📁 Pasta: ":"⚠ Pasta errada: "))+dir.name; b.textContent="Trocar"; b.style.background="#00394B"; b.onclick=pedirPasta; }
     else if(hSalvo){ t.textContent="📁 Pasta "+hSalvo.name+" desconectada"; b.textContent="Reconectar"; b.onclick=function(){ reconectar(hSalvo); }; }
     else { t.textContent="📁 Nenhuma pasta conectada"; b.textContent="Conectar pasta do RDO"; b.onclick=pedirPasta; }
     el.appendChild(t); el.appendChild(b);
