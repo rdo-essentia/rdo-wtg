@@ -610,7 +610,7 @@ function renderLanc(v){
 function itemHtml(a){
   const ar=(a.area||"").toLowerCase();
   return `<article class="item">
-    <div class="whoc"><span class="area ${ar}">${esc(a.area||"")}</span><span class="wtg">${esc(a.ativo||"—")}</span>${locTxt(a)?`<span class="loc">${esc(locTxt(a))}</span>`:""}${isParada(a)?`<span class="stop">Máquina parada</span>`:""}</div>
+    <div class="whoc"><span class="area ${ar}">${esc(a.area||"")}</span><span class="wtg">${esc(a.ativo||"—")}</span>${locTxt(a)?`<span class="loc">${esc(locTxt(a))}</span>`:""}</div>
     <div class="main"><p class="fl">Descrição</p><div class="desc">${esc(a.desc||"")}</div><div class="sub">${esc(a.tipo||"")}${a.serv?` · Executado: ${esc(a.serv)}`:""}${a.mot?` · Pendência: ${esc(a.mot)}`:""}${a.dt?` · <b style="color:#C23B22">DT: ${esc(a.dtm||"sem intervenção")}</b>`:""}</div></div>
     <div class="side"><div class="row"><span>Responsável</span><span>${esc(a.resp||"—")}</span></div><div class="row"><span>Início</span><span>${br(a.ini)||"—"}</span></div><div class="row"><span>Fim previsto</span><span>${a.fimND?"Não definida":(br(a.fim)||"—")}</span></div>${isParada(a)?`<div class="row"><span>Retorno previsto</span><span>${retOf(a)?br(retOf(a)):"Não definido"}</span></div>`:""}
       <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill ${PILL[a.cls]||"s-pend"}">${esc(a.cls||"—")}</span>${stPill(a.status)}</div>
