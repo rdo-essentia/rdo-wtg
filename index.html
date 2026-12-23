@@ -474,7 +474,7 @@ const isParada = a => !!(a.parada || a.cls==="Parada");
 const retOf = a => (a.parada && a.ret) ? a.ret : (a.fimND ? null : (a.fim || a.ret || null));
 const retTxt = a => { const r=retOf(a); return r ? brs(r) : "não definido"; };
 function paradas(doc){ if(!doc) return []; const seen=new Set(), out=[]; for(const a of doc.atv||[]){ if(isParada(a) && openA(a) && a.ativo && !seen.has(a.ativo)){ seen.add(a.ativo); out.push(a);} } return out; }
-function counts(doc){ const k=(doc&&doc.k)||{}; const o={}; let s=0; for(const [c] of CTR){ o[c]=+k[c]||0; s+=o[c]; } o.total=CX[doc?doc.cx:S.cx].total; o.op=o.total-s; return o; }
+function counts(doc){ const k=(doc&&doc.k)||{}; const o={}; let s=0; for(const [c] of CTR){ o[c]=+k[c]||0; if(c!=="lim") s+=o[c]; } o.total=CX[doc?doc.cx:S.cx].total; o.op=o.total-s; return o; }
 function groupBy(arr, f){ const m=new Map(); for(const a of arr){ const g=f(a)||"(sem descrição)"; if(!m.has(g)) m.set(g,[]); m.get(g).push(a);} return [...m.entries()]; }
 
 /* ---------- render ---------- */
@@ -541,9 +541,9 @@ function renderLanc(v){
     ${isIni?`<button class="btn" id="b-d1">Importar pendências D-1</button>`:`<button class="btn" id="b-copy">Copiar programação do início</button>`}
     <button class="btn ghost" id="b-rel">Ver relatório</button>
   </div>
-  <h2 class="section">Contadores de WTGs <small>Total ${c.total} · Operação normal ${c.op}</small></h2>
+  <h2 class="section">Contadores de WTGs <small>Total ${c.total} · Disponível ${c.op}</small></h2>
   <div class="counters">
-    <div class="ctr sum"><div class="n" id="c-op">${c.op}</div><div class="l">Operação normal de ${c.total}</div></div>
+    <div class="ctr sum"><div class="n" id="c-op">${c.op}</div><div class="l">Disponível de ${c.total}</div></div>
     ${CTR.map(([id,l])=>`<div class="ctr"><label for="c-${id}">${l}</label><input id="c-${id}" type="number" min="0" inputmode="numeric" value="${c[id]}"></div>`).join("")}
   </div>
   <div class="obsrow"><label class="fld"><span>Observações</span><textarea id="c-obs" placeholder="Observações do dia (opcional)">${esc(d.obs||"")}</textarea></label><button class="btn dark" id="b-sres">Salvar contadores</button></div>
@@ -558,7 +558,7 @@ function renderLanc(v){
   $("b-rel").onclick=()=>{S.tab="rel";render();};
   if($("b-d1")) $("b-d1").onclick=importD1;
   if($("b-copy")) $("b-copy").onclick=copyIni;
-  const upd=()=>{ let s=0; CTR.forEach(([id])=>s+= +$("c-"+id).value||0); $("c-op").textContent=c.total-s; };
+  const upd=()=>{ let s=0; CTR.forEach(([id])=>{ if(id!=="lim") s+= +$("c-"+id).value||0; }); $("c-op").textContent=c.total-s; };
   CTR.forEach(([id])=>$("c-"+id).oninput=upd);
   $("b-sres").onclick=async()=>{
     const base=JSON.parse(JSON.stringify(docOf(k)||blank()));
@@ -757,7 +757,7 @@ function reportData(){
 function chartHtml(W,H){ return `<div class="chart"><h4>Máquinas paradas · últimos 15 dias<span class="legend"><span><i style="background:#E0661C"></i>Início do dia</span><span><i style="background:#00394B;border-radius:50%"></i>Final do dia</span></span></h4><div class="chart-scroll">${chartSvg(S.mom,W,H)}</div></div>`; }
 function reportHtml(){
   const R=reportData(), {d,c,atv}=R;
-  const kp=[["Operação normal",c.op,"main"],...CTR.map(([id,l])=>[l,c[id],c[id]>0?"has":""]),["Atividades",atv.length,"tot"]];
+  const kp=[["Disponível",c.op,"main"],...CTR.map(([id,l])=>[l,c[id],c[id]>0?"has":""]),["Atividades",atv.length,"tot"]];
   return `<div class="rep" id="rep">
    <div class="rhead"><img src="${$("brandlogo").src}" alt="Essentia Energia"><div><h3>${R.title}</h3><p>${esc(S.cx)} · ${br(S.data)} · ${S.mom} do dia</p></div></div>
    <div class="kpis">${kp.map(([l,n,cl])=>`<div class="kpi ${cl}"><div class="n">${n}</div><div class="l">${esc(l)}</div></div>`).join("")}</div>
@@ -880,7 +880,7 @@ async function abrirEnvio(info, pdfBlob){
 }
 function mailText(){
   const R=reportData(), {c}=R;
-  let t=`Prezados,\n\nSegue o RDO – ${R.title} – ${S.cx} – ${br(S.data)}.\n\nOperação normal: ${c.op} de ${c.total} WTGs\n`;
+  let t=`Prezados,\n\nSegue o RDO – ${R.title} – ${S.cx} – ${br(S.data)}.\n\nDisponível: ${c.op} de ${c.total} WTGs\n`;
   t+=CTR.filter(([id])=>c[id]>0).map(([id,l])=>`${l}: ${c[id]}`).join(" · ")+(CTR.some(([id])=>c[id]>0)?"\n":"");
   t+=`Máquinas paradas: ${R.par.length}${R.par.length?" ("+R.par.map(a=>a.ativo).join(", ")+")":""}\nAtividades lançadas: ${R.atv.length}\n\n`;
   for(const b of R.blocks){ t+=b.t+":\n"; if(b.prog) t+= b.prog.length? b.prog.map(([g,x,y])=>`- ${g}: ${x}/${y}`).join("\n")+"\n" : "- Nada lançado\n"; else t+= b.lines.length? b.lines.map(([a,s])=>`- ${a}: ${s}`).join("\n")+"\n" : "- Nenhuma\n"; t+="\n"; }
@@ -990,7 +990,7 @@ async function linhasBase(){
   const atv=[], ctr=[];
   for(const d of docs){
     const c=counts(d);
-    ctr.push({"Data":d10(d.data),"Complexo":d.cx||"","Momento":(d.mom||"")+" do dia","Total WTGs":c.total,"Operação normal":c.op,
+    ctr.push({"Data":d10(d.data),"Complexo":d.cx||"","Momento":(d.mom||"")+" do dia","Total WTGs":c.total,"Disponível":c.op,
       ...Object.fromEntries(CTR.map(([id,l])=>[l,c[id]])),"Atividades":(d.atv||[]).length,"Máquinas paradas":paradas(d).length,"Observações":d.obs||""});
     for(const a of byArea(d.atv||[])){
       atv.push({"Data":d10(d.data),"Complexo":d.cx||"","Momento":(d.mom||"")+" do dia","Área":a.area||"","Ativo":a.ativo||"",
